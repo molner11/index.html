@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>CYBER AGENT // PRO</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Courier New',monospace;-webkit-tap-highlight-color:transparent}
+body{background:#05090d;color:#d1fae5;padding-bottom:78px;overflow-x:hidden;transition:box-shadow .3s}
+body.flash-ok{box-shadow:inset 0 0 40px #00ff8866}body.flash-bad{box-shadow:inset 0 0 45px #f43f5e88}
+#mx{position:fixed;inset:0;z-index:0;opacity:.14;pointer-events:none}
+.top,.page,.nav{position:relative;z-index:5}
+.top{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:#0a1118ee;border-bottom:1px solid #00ff8844;position:sticky;top:0;z-index:20}
+.badge{background:#0f1c26;border:1px solid #00ff8866;padding:5px 10px;border-radius:8px;font-size:12px;color:#00ff88;font-weight:700}
+.heat{color:#f43f5e;border-color:#f43f5e66}.pulse{animation:pls 1.4s infinite}
+@keyframes pls{0%,100%{opacity:1}50%{opacity:.4}}
+.page{display:none;padding:14px}.page.active{display:block}
+.card{background:#0b131be6;border:1px solid #1e293b;border-radius:12px;padding:14px;margin-bottom:12px;backdrop-filter:blur(4px)}
+.btn{background:#00ff88;color:#04100a;border:none;padding:10px;border-radius:8px;font-weight:800;width:100%;margin-top:8px;font-size:12px;text-transform:uppercase}
+.btn:disabled{opacity:.35}.btn-cyan{background:#00e5ff;color:#041014}.btn-red{background:#f43f5e;color:#fff}.btn-dark{background:#16222f;color:#94a3b8}
+.nav{position:fixed;bottom:0;left:0;right:0;background:#0a1118f5;display:flex;border-top:1px solid #00ff8844;z-index:30}
+.nav button{flex:1;background:none;border:none;color:#64748b;padding:11px 4px;font-size:11px;font-weight:700}.nav button.active{color:#00ff88}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+.node{background:#121e2b;border:1px solid #00e5ff44;height:48px;border-radius:8px;color:#00e5ff;font-weight:700;font-size:15px}
+.bar-bg{background:#121e2b;height:24px;border-radius:12px;position:relative;overflow:hidden;border:1px solid #334155;margin:12px 0}
+.bar-zone{position:absolute;top:0;bottom:0;left:38%;width:24%;background:#00ff8844;border-left:2px solid #00ff88;border-right:2px solid #00ff88}
+.bar-pin{position:absolute;top:0;bottom:0;width:6px;background:#00e5ff;box-shadow:0 0 8px #00e5ff}
+.chat-box{background:#04080c;border:1px solid #00e5ff55;border-radius:10px;padding:10px;margin-top:8px}
+.scan-line{height:3px;background:linear-gradient(90deg,transparent,#00ff88,transparent);animation:scn 1.5s infinite linear;margin:8px 0}
+@keyframes scn{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+input{width:100%;padding:10px;border-radius:8px;border:1px solid #00ff8866;background:#04080c;color:#00ff88;margin:8px 0;text-align:center;font-size:16px}
+</style>
+</head>
+<body>
+<canvas id="mx"></canvas>
+<div class="top">
+  <div><span class="pulse" style="color:#00ff88">●</span> <b>AGENT_01</b></div>
+  <div class="badge"><span id="ag-cr">0</span> CR</div>
+  <div class="badge heat">ТРЕВОГА: <span id="ag-heat">0</span>%</div>
+</div>
+<div id="p-miss" class="page active">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:#00e5ff"><span>📡 СЕКРЕТНЫЙ КАНАЛ</span><span id="ag-rank">Стажёр</span></div>
+    <div class="chat-box"><div id="chat-txt" style="font-size:12px;line-height:17px;min-height:36px;color:#e2e8f0"></div><div id="chat-opts" style="margin-top:6px"></div></div>
+  </div>
+  <div id="miss-list"></div>
+  <div id="hack-box" class="card" style="display:none"></div>
+</div>
+<div id="p-soft" class="page"></div><div id="p-file" class="page"></div>
+<div class="nav">
+  <button class="active" onclick="tab('miss',this)">🕵️ Миссии</button>
+  <button onclick="tab('soft',this)">💻 Софт и ПК</button>
+  <button onclick="tab('file',this)">📁 Досье</button>
+</div>
+<script>
+const DEF = {cr:100,xp:0,heat:0,cpu:1,dec:1,vpn:1,items:[]};
+let st = JSON.parse(localStorage.getItem('cyber_ag2') || 'null') || DEF;
+let pinTarget=0, pinTries=0, sigInt=null, sigPos=0, sigDir=1, ndArr=[], ndFound=0, ndLeft=0, curReward=0, typeInt=null, lastDlg=-1, curDlg=0;
+const RANKS = [{n:'Стажёр',xp:0},{n:'Скрипт-кидди',xp:150},{n:'Кибер-взломщик',xp:400},{n:'Оперативник',xp:900},{n:'Спецагент 00',xp:2000},{n:'Призрак Сети',xp:5000}];
+const MISSIONS = [
+  {id:'pin',t:'🔐 Сейф Корпорации',d:'Подбери 2-значный код (10–99)',base:85,xp:35,h:15},
+  {id:'sig',t:'⚡ Перехват спутника',d:'Останови импульс в зелёной зоне',base:115,xp:45,h:20},
+  {id:'nod',t:'🧩 Зачистка серверов',d:'Найди 3 чипа данных в матрице 4×4',base:155,xp:60,h:25}
+];
+const BOXES = [
+  {id:'b1',n:'Кейс Связного',p:120,it:['🕶️ Очки ночного видения','⌚ Часы с лазером','📡 Мини-жучок','💳 Крипто-флешка']},
+  {id:'b2',n:'Секретный Архив',p:350,it:['🛸 Дрон-разведчик','🧬 Чип невидимости','💻 Квантовый ноутбук','👑 Ключ от Пентагона']}
+];
+const DIALOGS = [
+  {who:'GHOST_00',q:'Связь установлена, агент. Готов забрать первый куш из архивов корпорации?',a:[{t:'Так точно, в деле (+35 CR)',cr:35,h:0,xp:10,r:'Отличный настрой. Выбирай цель.'},{t:'Иду ва-банк (+75 CR, +12% тревоги)',cr:75,h:12,xp:20,r:'Смело! Но слежка на хвосте.'}]},
+  {who:'VEX // ИНФОРМАТОР',q:'Есть слитые ключи от крипто-шлюза. Отдам за 40 CR, поднимешь втрое!',a:[{t:'Беру ключи (+90 CR чистыми)',cr:90,h:8,xp:25,r:'Ключи сработали! Прибыль на счёте.'},{t:'Слишком мутно, пас (-5% тревоги)',cr:0,h:-5,xp:5,r:'Осторожность не помешает.'}]},
+  {who:'ПЕРЕХВАТ',q:'Зафиксирован бесхозный пакет данных в открытом порту. Действия?',a:[{t:'Тихий обход (-12% тревоги)',cr:0,h:-12,xp:10,r:'Чистая работа. Сигнатура скрыта.'},{t:'Скачать кэш (+55 CR, +6% тревоги)',cr:55,h:6,xp:15,r:'Кэш расшифрован и зачислен.'}]},
+  {who:'VIPER // АГЕНТ',q:'Меня зажали кибер-ищейки в секторе 7! Прикроешь отход?',a:[{t:'Ложный след (+95 CR, +15% тревоги)',cr:95,h:15,xp:30,r:'Должок за мной! Перевёл награду.'},{t:'Ухожу в тень (-10% тревоги)',cr:0,h:-10,xp:5,r:'Понял, каждый сам за себя.'}]},
+  {who:'GHOST_00',q:'Внимание! Служба безопасности сканирует твой IP-адрес.',a:[{t:'Затаиться (-18% тревоги)',cr:0,h:-18,xp:10,r:'Сканер прошёл мимо.'},{t:'Перехватить ключи (+85 CR, +14% тревоги)',cr:85,h:14,xp:25,r:'Дерзкий ход! Ключи у нас.'}]},
+  {who:'NEXUS // ИИ',q:'Найдена дыра в банкоматах центрального квартала. Активировать скрипт?',a:[{t:'Тихий сбор (+60 CR, +5% тревоги)',cr:60,h:5,xp:15,r:'Транзакция прошла незаметно.'},{t:'Выжать максимум (+140 CR, +22% тревоги)',cr:140,h:22,xp:35,r:'Куш сорван, но сирены воют!'}]},
+  {who:'ZERO // ТОРГОВЕЦ',q:'Есть свежий эксплойт для очистки логов. По скидке за 30 CR.',a:[{t:'Покупаю (-30 CR, -25% тревоги)',cr:-30,h:-25,xp:10,r:'Логи вычищены до блеска.'},{t:'Сам справлюсь',cr:0,h:0,xp:5,r:'Как знаешь, агент. Удачи.'}]},
+  {who:'ДВОЙНОЙ АГЕНТ',q:'Корпорация даёт 120 CR, если сдашь координаты связного.',a:[{t:'Отказать (+40 XP, -10% тревоги)',cr:0,h:-10,xp:40,r:'Верность ценится выше денег!'},{t:'Забрать деньги (+120 CR, +25% тревоги)',cr:120,h:25,xp:10,r:'Деньги у тебя, но риск вырос.'}]},
+  {who:'КРИПТО-БИРЖА',q:'Курс теневых токенов резко скакнул! Фиксируем?',a:[{t:'Фиксирую сейчас (+50 CR)',cr:50,h:0,xp:10,r:'Надёжная прибыль без шума.'},{t:'Рискнуть на пике (+110 CR, +10% тревоги)',cr:110,h:10,xp:20,r:'Поймал самую вершину графика!'}]},
+  {who:'GHOST_00',q:'Над городом пролетает спутник без шифрования. Есть 5 секунд!',a:[{t:'Скачать данные (+70 CR, +8% тревоги)',cr:70,h:8,xp:20,r:'Телеметрия получена полностью.'},{t:'Сменить маршрут (+20 CR, +35 XP)',cr:20,h:12,xp:35,r:'Блестящая операция, штаб доволен.'}]},
+  {who:'НЕИЗВЕСТНЫЙ',q:'Стук в закрытый порт: «Помоги расшифровать один файл...»',a:[{t:'Помочь (+65 CR, +15 XP)',cr:65,h:4,xp:15,r:'Спасибо, друг! Отправил награду.'},{t:'Заблокировать порт (-8% тревоги)',cr:0,h:-8,xp:10,r:'Верно, это мог быть троян.'}]},
+  {who:'ФАЕРВОЛ',q:'Обнаружен маячок слежения в твоём кэше! Срочно:',a:[{t:'Кинуть на сервер полиции (-20% тревоги)',cr:0,h:-20,xp:20,r:'Пусть гоняются за самими собой!'},{t:'Сжечь импульсом (-25 CR, -15% тревоги)',cr:-25,h:-15,xp:15,r:'Угроза нейтрализована.'}]},
+  {who:'VEX // ИНФОРМАТОР',q:'Нашёл забытый крипто-кошелёк 2013 года, но стоит пароль.',a:[{t:'Брутфорс (+100 CR, +14% тревоги)',cr:100,h:14,xp:25,r:'Старый пароль пал за секунду!'},{t:'Продать базу так (+45 CR)',cr:45,h:0,xp:10,r:'Быстрые деньги без лишнего шума.'}]},
+  {who:'ШТАБ РАЗВЕДКИ',q:'Пришёл секретный грант за серию успешных операций.',a:[{t:'Забрать премию (+80 CR, +20 XP)',cr:80,h:0,xp:20,r:'Продолжай в том же духе, агент.'},{t:'Вложить в стелс (-25% тревоги, +30 XP)',cr:0,h:-25,xp:30,r:'Канал теперь невидим для радаров.'}]},
+  {who:'КИБЕР-ПОЛИЦИЯ',q:'Объявлен план «Перехват». Все узлы проверяются.',a:[{t:'Отключить сеть (-15% тревоги)',cr:0,h:-15,xp:10,r:'Облава прошла мимо твоего узла.'},{t:'Взломать их рацию (+60 CR, +18% тревоги)',cr:60,h:18,xp:25,r:'Теперь мы слышим каждый их шаг!'}]},
+  {who:'NEXUS // ИИ',q:'Сгенерирован идеальный фейковый паспорт для твоего профиля.',a:[{t:'Активировать (-20% тревоги, +20 XP)',cr:0,h:-20,xp:20,r:'Теперь для системы ты абсолютно чист.'},{t:'Продать на форуме (+90 CR, +6% тревоги)',cr:90,h:6,xp:15,r:'Сделка закрыта мгновенно.'}]},
+  {who:'VIPER // АГЕНТ',q:'Готовим налёт на хранилище «Омега». Нужен твой дешифратор.',a:[{t:'Дать доступ (+130 CR, +16% тревоги)',cr:130,h:16,xp:30,r:'Мы внутри! Твоя доля переведена.'},{t:'Отказать (-5% тревоги)',cr:0,h:-5,xp:5,r:'Без обид, агент, всё понимаю.'}]},
+  {who:'АРХИВ ПЕНТАГОНА',q:'Окно синхронизации открылось на 3 секунды!',a:[{t:'Качать чертежи (+115 CR, +15% тревоги)',cr:115,h:15,xp:30,r:'Чертежи дронов у нас! Супер улов.'},{t:'Стереть досье на себя (-30% тревоги)',cr:0,h:-30,xp:25,r:'Все улики против тебя стёрты!'}]},
+  {who:'ZERO // ТОРГОВЕЦ',q:'Бонус постоянному клиенту: что выбираешь?',a:[{t:'Гарантированный кэш (+50 CR)',cr:50,h:0,xp:10,r:'Стабильность — признак мастерства.'},{t:'Джекпот-пакет (+150 CR, +20% тревоги)',cr:150,h:20,xp:35,r:'Сорвал куш! Уходи с частоты!'}]},
+  {who:'GHOST_00',q:'Ты вышел на уровень легенды сети. Твой следующий приказ?',a:[{t:'Усилить атаку (+100 CR, +10% тревоги)',cr:100,h:10,xp:25,r:'Охота продолжается, агент!'},{t:'Зачистка следов (-25% тревоги, +40 XP)',cr:0,h:-25,xp:40,r:'Идеальный баланс скрытности и силы.'}]}
+];
+function startMatrix(){
+  let c = document.getElementById('mx'), ctx = c.getContext('2d');
+  c.width = window.innerWidth; c.height = window.innerHeight;
+  let cols = Math.floor(c.width / 16), drops = Array(cols).fill(1), chars = '0101XYZA79#@%';
+  setInterval(()=>{
+    ctx.fillStyle = 'rgba(5,9,13,0.12)'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#00ff88'; ctx.font = '14px monospace';
+    drops.forEach((y, i)=>{
+      let ch = chars.charAt(Math.floor(Math.random() * chars.length));
+      ctx.fillText(ch, i * 16, y * 16);
+      if(y * 16 > c.height && Math.random() > 0.975) drops.splice(i, 1, 0);
+      else drops.splice(i, 1, y + 1);
+    });
+  }, 55);
+}
+function typeText(txt, cb){
+  clearInterval(typeInt); let el = document.getElementById('chat-txt'), idx = 0; el.innerText = '';
+  typeInt = setInterval(()=>{
+    el.innerText += txt.charAt(idx); idx++;
+    if(idx >= txt.length){ clearInterval(typeInt); if(cb) cb(); }
+  }, 20);
+}
+function nextDialog(){
+  let idx = Math.floor(Math.random() * DIALOGS.length);
+  if(idx === lastDlg) idx = (idx + 1) % DIALOGS.length;
+  lastDlg = idx; curDlg = idx;
+  let d = DIALOGS.slice(idx).shift();
+  document.getElementById('chat-opts').innerHTML = '';
+  typeText(`> [${d.who}]: ${d.q}`, ()=>{
+    document.getElementById('chat-opts').innerHTML = d.a.map((o, i)=>`<button class="btn btn-dark" style="text-align:left;padding:8px" onclick="ansDialog(${i})">> ${o.t}</button>`).join('');
+  });
+}
+function ansDialog(i){
+  let d = DIALOGS.slice(curDlg).shift(), o = d.a.slice(i).shift();
+  st.cr = Math.max(0, st.cr + o.cr); st.xp += (o.xp || 10); st.heat = Math.max(0, Math.min(100, st.heat + o.h));
+  flashScreen(o.cr >= 0 && o.h <= 15); save();
+  document.getElementById('chat-opts').innerHTML = '';
+  typeText(`> [${d.who}]: ${o.r}`, ()=>{
+    document.getElementById('chat-opts').innerHTML = `<button class="btn btn-cyan" style="padding:7px" onclick="nextDialog()">📡 Поймать следующий сигнал</button>`;
+  });
+}
+function flashScreen(ok){ document.body.classList.add(ok ? 'flash-ok' : 'flash-bad'); setTimeout(()=>{ document.body.classList.remove('flash-ok', 'flash-bad'); }, 450); }
+function save(){ localStorage.setItem('cyber_ag2', JSON.stringify(st)); topUI(); }
+function getRank(){ let cur = RANKS.slice(0,1).pop(); for(let r of RANKS) if(st.xp >= r.xp) cur = r; return cur.n; }
+function topUI(){ document.getElementById('ag-cr').innerText = Math.floor(st.cr); document.getElementById('ag-heat').innerText = st.heat; document.getElementById('ag-rank').innerText = getRank(); }
+function tab(p, el){ document.querySelectorAll('.page').forEach(x=>x.classList.remove('active')); document.getElementById('p-'+p).classList.add('active'); document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active')); if(el) el.classList.add('active'); if(p==='soft') drawSoft(); if(p==='file') drawFile(); }
+function finishMission(ok, rew, xp, heatAdd, label){
+  flashScreen(ok);
+  if(ok){ st.cr += rew; st.xp += xp; st.heat = Math.min(100, st.heat + heatAdd); typeText(`> [ВЗЛОМ УСПЕШЕН] ${label}: +${rew} CR и +${xp} XP!`); }
+  else { st.heat = Math.min(100, st.heat + heatAdd + 10); typeText(`> [ТРЕВОГА] ${label}: система заблокировала доступ!`); }
+  save();
+  setTimeout(()=>{ document.getElementById('hack-box').style.display='none'; document.getElementById('miss-list').style.display='block'; }, 1300);
+}
+function startMiss(id){
+  if(st.heat >= 100) return alert('ТРЕВОГА 100%! Сбрось хвост во вкладке «Софт и ПК»!');
+  let m = MISSIONS.find(x => x.id === id); curReward = Math.round(m.base * (1 + (st.dec - 1) * 0.35)); let hGain = Math.max(5, m.h - (st.vpn - 1) * 3);
+  document.getElementById('miss-list').style.display = 'none'; let box = document.getElementById('hack-box'); box.style.display = 'block';
+  if(id === 'pin'){ pinTarget = Math.floor(10 + Math.random()*90); pinTries = 5 + st.cpu; box.innerHTML = `<h3>${m.t}</h3><div class="scan-line"></div><p style="font-size:12px">Попыток: <b id="p-tr">${pinTries}</b> • Куш: ${curReward} CR</p><div id="p-hint" style="color:#00e5ff;font-size:13px;margin-top:6px">Введи число 10–99</div><input id="p-inp" type="number" placeholder="00"><button class="btn" onclick="tryPin(${m.xp},${hGain})">Запустить подбор</button>`; }
+  if(id === 'sig'){ sigPos = 0; sigDir = 1; box.innerHTML = `<h3>${m.t}</h3><div class="scan-line"></div><p style="font-size:12px">Поймай сигнал в зелёной зоне! Куш: ${curReward} CR</p><div class="bar-bg"><div class="bar-zone"></div><div id="s-pin" class="bar-pin" style="left:0%"></div></div><button class="btn btn-cyan" onclick="stopSig(${m.xp},${hGain})">ПЕРЕХВАТИТЬ ИМПУЛЬС</button>`; sigInt = setInterval(()=>{ sigPos += sigDir*3; if(sigPos>=96||sigPos<=0) sigDir*=-1; document.getElementById('s-pin').style.left = sigPos+'%'; }, Math.max(14, 26 - st.cpu*2)); }
+  if(id === 'nod'){ ndArr = Array(16).fill(0); ndFound = 0; ndLeft = 6 + st.cpu; while(ndArr.filter(x=>x===1).length < 3) ndArr.splice(Math.floor(Math.random()*16), 1, 1); box.innerHTML = `<h3>${m.t}</h3><div class="scan-line"></div><p style="font-size:12px">Чипов: <b id="n-f">0</b>/3 • Попыток: <b id="n-l">${ndLeft}</b></p><div class="grid4">${ndArr.map((_,i)=>`<button class="node" onclick="hitNode(${i},this,${m.xp},${hGain})">?</button>`).join('')}</div>`; }
+}
+function tryPin(xp, hg){
+  let v = Number(document.getElementById('p-inp').value); if(!v || v < 10 || v > 99) return;
+  pinTries--; document.getElementById('p-tr').innerText = pinTries;
+  if(v === pinTarget){ document.getElementById('p-hint').innerText = 'КОД ВЗЛОМАН!'; finishMission(true, curReward, xp, hg, 'Сейф'); return; }
+  if(pinTries <= 0){ document.getElementById('p-hint').innerText = 'КОД БЫЛ: ' + pinTarget; finishMission(false, 0, 0, hg, 'Сейф'); return; }
+  document.getElementById('p-hint').innerText = v < pinTarget ? '▲ КОД БОЛЬШЕ' : '▼ КОД МЕНЬШЕ';
+}
+function stopSig(xp, hg){ clearInterval(sigInt); finishMission(sigPos >= 36 && sigPos <= 62, curReward, xp, hg, 'Спутник'); }
+function hitNode(i, el, xp, hg){
+  if(el.innerText !== '?' || ndLeft <= 0) return;
+  ndLeft--; document.getElementById('n-l').innerText = ndLeft;
+  if(ndArr.slice(i, i+1).pop() === 1){ el.innerText = '💾'; el.style.borderColor = '#00ff88'; ndFound++; document.getElementById('n-f').innerText = ndFound; if(ndFound === 3) finishMission(true, curReward, xp, hg, 'Серверы'); }
+  else { el.innerText = '×'; el.style.color = '#64748b'; if(ndLeft === 0) finishMission(false, 0, 0, hg, 'Серверы'); }
+}
+function drawSoft(){
+  let cCpu = st.cpu*150, cDec = st.dec*180, cVpn = st.vpn*140;
+  document.getElementById('p-soft').innerHTML = `
+    <div class="card"><b>🚨 Сброс слежки (${st.heat}%)</b><p style="font-size:11px;color:#94a3b8;margin:4px 0">Замести следы за 60 CR</p><button class="btn btn-red" ${st.heat===0||st.cr<60?'disabled':''} onclick="st.cr-=60;st.heat=0;flashScreen(true);save();drawSoft()">Очистить логи (-100%)</button></div>
+    <div class="card"><b>🧠 Квантовый CPU (Ур. ${st.cpu})</b><p style="font-size:11px;color:#94a3b8">+1 попытка и замедление фаервола</p><button class="btn" ${st.cr<cCpu?'disabled':''} onclick="st.cr-=cCpu;st.cpu++;save();drawSoft()">Улучшить (${cCpu} CR)</button></div>
+    <div class="card"><b>🔓 Дешифратор (Ур. ${st.dec})</b><p style="font-size:11px;color:#94a3b8">+35% к награде за миссии</p><button class="btn btn-cyan" ${st.cr<cDec?'disabled':''} onclick="st.cr-=cDec;st.dec++;save();drawSoft()">Улучшить (${cDec} CR)</button></div>
+    <div class="card"><b>🛡️ Стелс-шлюз (Ур. ${st.vpn})</b><p style="font-size:11px;color:#94a3b8">Меньше тревоги после взлома</p><button class="btn" ${st.cr<cVpn?'disabled':''} onclick="st.cr-=cVpn;st.vpn++;save();drawSoft()">Улучшить (${cVpn} CR)</button></div>`;
+}
+function drawFile(){
+  document.getElementById('p-file').innerHTML = `<div class="card"><b>📁 ЛИЧНОЕ ДЕЛО АГЕНТА</b><p style="font-size:12px;color:#00e5ff;margin-top:4px">Ранг: ${getRank()} • Опыт: ${st.xp} XP</p></div><div class="grid2">${BOXES.map(b=>`<div class="card" style="text-align:center;margin:0"><b>${b.n}</b><button class="btn btn-cyan" onclick="openBox('${b.id}')">${b.p} CR</button></div>`).join('')}</div><div class="card" style="margin-top:12px"><b>🎒 Секретный арсенал (${st.items.length})</b><div style="font-size:12px;margin-top:6px;line-height:20px">${st.items.join('<br>') || '<span style="color:#64748b">Контейнеры ещё не открыты</span>'}</div></div>`;
+}
+function openBox(id){ let b=BOXES.find(x=>x.id===id); if(st.cr<b.p) return alert('Не хватает CR!'); st.cr-=b.p; let drop=b.it.slice(Math.floor(Math.random()*b.it.length)).shift(); st.items.unshift(drop); flashScreen(true); save(); drawFile(); alert('Получен гаджет: '+drop); }
+function init(){ document.getElementById('miss-list').innerHTML=MISSIONS.map(m=>`<div class="card"><b>${m.t}</b><p style="font-size:11px;color:#94a3b8;margin:4px 0">${m.d}</p><button class="btn" onclick="startMiss('${m.id}')">Запустить взлом</button></div>`).join(''); topUI(); startMatrix(); nextDialog(); }
+init();
+</script>
+</body>
+</html>
